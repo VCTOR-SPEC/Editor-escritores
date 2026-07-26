@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Editor para escritores</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#A15C38">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root {
+    --bg: #F7F4EE;
+    --ink: #2A2622;
+    --ink-soft: #6B6459;
+    --accent: #A15C38;
+    --accent-soft: #E8D9CC;
+    --card: #FFFFFF;
+    --border: #E3DCD0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: Georgia, 'Times New Roman', serif;
+    min-height: 100vh;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .wrap {
+    max-width: 1050px;
+    margin: 0 auto;
+    padding: 24px 18px 60px;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 14px;
+  }
+  h1 { font-size: 20px; font-weight: 400; margin: 0; }
+  .stats {
+    font-family: -apple-system, sans-serif;
+    font-size: 12.5px;
+    color: var(--ink-soft);
+    display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
+  }
+  .model-banner {
+    font-family: -apple-system, sans-serif;
+    font-size: 12.5px;
+    background: var(--accent-soft);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-bottom: 16px;
+    color: var(--ink);
+  }
+  .model-banner strong { color: var(--accent); }
+  progress { width: 100%; height: 8px; margin-top: 6px; accent-color: var(--accent); }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .toolbar button, .toolbar select, select#modelChoice {
+    font-family: -apple-system, sans-serif;
+    font-size: 13px;
+    padding: 8px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .toolbar button:hover { background: var(--accent-soft); }
+  .layout { display: grid; grid-template-columns: 1fr 300px; gap: 20px; }
+  @media (max-width: 720px) { .layout { grid-template-columns: 1fr; } }
+  #editor {
+    width: 100%; min-height: 420px; resize: vertical;
+    background: var(--card); border: 1px solid var(--border); border-radius: 6px;
+    padding: 22px 24px; font-family: Georgia, serif; font-size: 17px; line-height: 1.75;
+    color: var(--ink); outline: none;
+  }
+  #editor:focus { border-color: var(--accent); }
+  .side { display: flex; flex-direction: column; gap: 12px; }
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between;
+    font-family: -apple-system, sans-serif; font-size: 13px; color: var(--ink-soft);
+    background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px;
+  }
+  .switch { position: relative; width: 36px; height: 20px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; inset: 0; background: var(--border); border-radius: 20px; transition: .15s; cursor: pointer; }
+  .slider:before { content:""; position:absolute; height:14px; width:14px; left:3px; top:3px; background:#fff; border-radius:50%; transition:.15s; }
+  input:checked + .slider { background: var(--accent); }
+  input:checked + .slider:before { transform: translateX(16px); }
+  button#reviewBtn {
+    font-family: -apple-system, sans-serif; background: var(--accent); color: #fff; border: none;
+    border-radius: 6px; padding: 12px 16px; font-size: 14px; cursor: pointer;
+  }
+  button#reviewBtn:disabled { opacity: .5; cursor: default; }
+  .panel {
+    background: var(--card); border: 1px solid var(--border); border-radius: 6px;
+    padding: 14px 16px; font-family: -apple-system, sans-serif; font-size: 13.5px;
+    line-height: 1.6; color: var(--ink); min-height: 100px;
+  }
+  .panel h3 { font-family: Georgia, serif; font-size: 14px; margin: 0 0 8px; color: var(--accent); }
+  .placeholder { color: var(--ink-soft); font-style: italic; }
+  .feedback-item { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px dashed var(--border); }
+  .feedback-item:last-child { border: none; margin: 0; padding: 0; }
+  .history-toggle {
+    font-family: -apple-system, sans-serif; font-size: 12.5px; color: var(--accent);
+    cursor: pointer; background: none; border: none; padding: 0; text-align: left; text-decoration: underline;
+  }
+  .history-item { font-family: -apple-system, sans-serif; font-size: 12.5px; color: var(--ink-soft); padding: 8px 0; border-bottom: 1px dashed var(--border); }
+  .history-item:last-child { border: none; }
+  .history-time { color: var(--accent); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Editor para escritores</h1>
+    <div class="stats">
+      <span id="wordCount">0 palabras</span>
+      <span id="charCount">0 caracteres</span>
+      <span id="saveStatus"></span>
+    </div>
+  </header>
+
+  <div class="model-banner" id="modelBanner">
+    <strong>IA local:</strong> <span id="modelStatusText">sin cargar todavia. Elige un modelo y presiona "Cargar IA" (solo se descarga una vez).</span>
+    <progress id="modelProgress" value="0" max="100" style="display:none;"></progress>
+  </div>
+
+  <div class="toolbar">
+    <select id="modelChoice">
+      <option value="SmolLM2-360M-Instruct-q0f16-MLC">Muy ligero (~360M, celulares modestos)</option>
+      <option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC">Ligero (~0.5B, buen balance)</option>
+      <option value="Llama-3.2-1B-Instruct-q4f16_1-MLC">Medio (~1B, celulares recientes)</option>
+    </select>
+    <button id="loadModelBtn">Cargar IA</button>
+    <button id="exportWord">Exportar a Word</button>
+    <button id="exportPdf">Exportar a PDF</button>
+    <button id="clearBtn">Borrar todo</button>
+  </div>
+
+  <div class="layout">
+    <div>
+      <textarea id="editor" placeholder="Empieza a escribir aqui..."></textarea>
+    </div>
+    <div class="side">
+      <div class="toggle-row">
+        <span>Seguimiento automatico</span>
+        <label class="switch">
+          <input type="checkbox" id="autoMode">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <select id="focusMode">
+        <option value="general">Feedback general</option>
+        <option value="style">Estilo y ritmo</option>
+        <option value="repetition">Repeticiones</option>
+        <option value="continue">Ideas para continuar</option>
+      </select>
+      <button id="reviewBtn">Revisar texto</button>
+      <div class="panel" id="feedbackPanel">
+        <h3>Sugerencias</h3>
+        <p class="placeholder">Carga la IA primero, luego escribe y presiona "Revisar texto".</p>
+      </div>
+      <button class="history-toggle" id="historyToggle">Ver historial de feedback</button>
+      <div class="panel" id="historyPanel" style="display:none;">
+        <h3>Historial</h3>
+        <div id="historyList"><p class="placeholder">Todavia no hay feedback guardado.</p></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as webllm from "https://esm.run/@mlc-ai/web-llm";
+
+const editor = document.getElementById('editor');
+const wordCount = document.getElementById('wordCount');
+const charCount = document.getElementById('charCount');
+const saveStatus = document.getElementById('saveStatus');
+const reviewBtn = document.getElementById('reviewBtn');
+const panel = document.getElementById('feedbackPanel');
+const focusMode = document.getElementById('focusMode');
+const autoMode = document.getElementById('autoMode');
+const historyToggle = document.getElementById('historyToggle');
+const historyPanel = document.getElementById('historyPanel');
+const historyList = document.getElementById('historyList');
+const modelChoice = document.getElementById('modelChoice');
+const loadModelBtn = document.getElementById('loadModelBtn');
+const modelStatusText = document.getElementById('modelStatusText');
+const modelProgress = document.getElementById('modelProgress');
+
+const STORAGE_KEY = 'draft-text';
+const HISTORY_KEY = 'feedback-history';
+let historyData = [];
+let saveTimer = null;
+let pauseTimer = null;
+let engine = null;
+let modelReady = false;
+
+function updateStats() {
+  const text = editor.value.trim();
+  const words = text.length ? text.split(/\s+/).length : 0;
+  wordCount.textContent = words + (words === 1 ? ' palabra' : ' palabras');
+  charCount.textContent = editor.value.length + ' caracteres';
+}
+
+function loadDraft() {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) editor.value = saved;
+  updateStats();
+}
+
+function loadHistory() {
+  const saved = localStorage.getItem(HISTORY_KEY);
+  historyData = saved ? JSON.parse(saved) : [];
+  renderHistory();
+}
+
+function renderHistory() {
+  if (!historyData.length) {
+    historyList.innerHTML = '<p class="placeholder">Todavia no hay feedback guardado.</p>';
+    return;
+  }
+  historyList.innerHTML = historyData.slice().reverse().map(entry =>
+    '<div class="history-item"><span class="history-time">' + entry.time + '</span> - ' + entry.mode + '<br>' + entry.text + '</div>'
+  ).join('');
+}
+
+function saveDraft() {
+  localStorage.setItem(STORAGE_KEY, editor.value);
+  saveStatus.textContent = 'Guardado';
+  setTimeout(() => { saveStatus.textContent = ''; }, 1500);
+}
+
+function saveHistoryEntry(modeLabel, feedbackText) {
+  historyData.push({
+    time: new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }),
+    mode: modeLabel,
+    text: feedbackText.slice(0, 300)
+  });
+  if (historyData.length > 20) historyData = historyData.slice(-20);
+  localStorage.setItem(HISTORY_KEY, JSON.stringify(historyData));
+  renderHistory();
+}
+
+editor.addEventListener('input', () => {
+  updateStats();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveDraft, 1000);
+  if (autoMode.checked && modelReady) {
+    clearTimeout(pauseTimer);
+    pauseTimer = setTimeout(() => {
+      if (editor.value.trim().split(/\s+/).length > 15) runReview(true);
+    }, 3000);
+  }
+});
+
+historyToggle.addEventListener('click', () => {
+  const showing = historyPanel.style.display !== 'none';
+  historyPanel.style.display = showing ? 'none' : 'block';
+  historyToggle.textContent = showing ? 'Ver historial de feedback' : 'Ocultar historial';
+});
+
+document.getElementById('clearBtn').addEventListener('click', () => {
+  editor.value = '';
+  updateStats();
+  saveDraft();
+});
+
+document.getElementById('exportWord').addEventListener('click', () => {
+  const content = editor.value.split('\n').map(p => '<p>' + (p || '&nbsp;') + '</p>').join('');
+  const html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"></head><body>' + content + '</body></html>';
+  const blob = new Blob(['\ufeff', html], { type: 'application/msword' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = 'texto.doc';
+  link.click();
+});
+
+document.getElementById('exportPdf').addEventListener('click', () => {
+  const printWindow = window.open('', '_blank');
+  const content = editor.value.split('\n').map(p => '<p>' + (p || '') + '</p>').join('');
+  printWindow.document.write('<html><head><meta charset="utf-8"><title>Texto</title><style>body{font-family:Georgia,serif;font-size:14pt;line-height:1.6;max-width:700px;margin:40px auto;}</style></head><body>' + content + '</body></html>');
+  printWindow.document.close();
+  printWindow.focus();
+  setTimeout(() => printWindow.print(), 300);
+});
+
+loadModelBtn.addEventListener('click', async () => {
+  loadModelBtn.disabled = true;
+  modelChoice.disabled = true;
+  modelProgress.style.display = 'block';
+  const selectedModel = modelChoice.value;
+  try {
+    engine = await webllm.CreateMLCEngine(selectedModel, {
+      initProgressCallback: (report) => {
+        modelStatusText.textContent = report.text;
+        const match = report.progress;
+        if (typeof match === 'number') modelProgress.value = Math.round(match * 100);
+      }
+    });
+    modelReady = true;
+    modelStatusText.textContent = 'Listo. El modelo esta cargado y funcionando en tu dispositivo.';
+    modelProgress.style.display = 'none';
+    loadModelBtn.textContent = 'IA cargada';
+  } catch (err) {
+    modelStatusText.textContent = 'No se pudo cargar el modelo. Tu navegador podria no ser compatible con WebGPU. Detalle: ' + err.message;
+    loadModelBtn.disabled = false;
+    modelChoice.disabled = false;
+  }
+});
+
+const prompts = {
+  general: 'Da un feedback breve y honesto sobre este texto: menciona 2-3 puntos concretos (ritmo, claridad, algo que funciona bien, algo a mejorar). Responde en espanol, en vinetas cortas, sin rodeos.',
+  style: 'Analiza el estilo y ritmo de este texto: longitud de oraciones, variedad, tono. Da 2-3 sugerencias concretas en espanol, en vinetas cortas.',
+  repetition: 'Detecta palabras o estructuras repetidas en este texto y sugiere alternativas. Responde en espanol, en vinetas cortas, citando la palabra repetida y una sugerencia.',
+  continue: 'Este texto parece inconcluso o el autor podria estar bloqueado. Sugiere 2-3 posibles direcciones para continuar la escena o idea. Responde en espanol, en vinetas cortas.'
+};
+const modeLabels = { general: 'General', style: 'Estilo', repetition: 'Repeticiones', continue: 'Continuacion' };
+
+async function runReview(isAuto) {
+  if (!modelReady) {
+    panel.innerHTML = '<h3>Sugerencias</h3><p class="placeholder">Primero carga la IA con el boton de arriba.</p>';
+    return;
+  }
+  const text = editor.value.trim();
+  if (!text) return;
+
+  reviewBtn.disabled = true;
+  reviewBtn.textContent = isAuto ? 'Revisando (auto)...' : 'Analizando...';
+  panel.innerHTML = '<h3>Sugerencias</h3><p class="placeholder">Pensando...</p>';
+
+  try {
+    const mode = focusMode.value;
+    const reply = await engine.chat.completions.create({
+      messages: [{ role: 'user', content: prompts[mode] + '\n\nTexto:\n' + text }],
+      max_tokens: 400
+    });
+    const feedbackText = reply.choices[0].message.content.trim();
+
+    panel.innerHTML = '<h3>Sugerencias</h3>' +
+      feedbackText.split('\n').filter(l => l.trim()).map(line =>
+        '<div class="feedback-item">' + line.replace(/^[-•*]\s*/, '') + '</div>'
+      ).join('');
+
+    saveHistoryEntry(modeLabels[mode], feedbackText.replace(/\n/g, ' '));
+  } catch (err) {
+    panel.innerHTML = '<h3>Sugerencias</h3><p class="placeholder">Hubo un error al procesar. Intenta de nuevo.</p>';
+  } finally {
+    reviewBtn.disabled = false;
+    reviewBtn.textContent = 'Revisar texto';
+  }
+}
+
+reviewBtn.addEventListener('click', () => runReview(false));
+
+loadDraft();
+loadHistory();
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
